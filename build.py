@@ -219,19 +219,25 @@ def pgo_check(source_tree, target, strict=True):
 def build_translate_kit(argv):
     """Puts Alerse's translation library (alerse/translate_kit) into out\\Default,
     where the installer and the zip take it from (chrome.release, FILES.cfg). It is
-    built outside GN, once: later CI stages resume a tree that has it."""
+    built outside GN, once, into out; later CI stages keep the tree with it."""
     script = CORE / 'translate_kit' / 'build_windows.py'
-    dll = SOURCE_TREE / 'out' / 'Default' / 'alerse_translate_kit.dll'
-    if dll.exists() or not script.exists():
+    if not script.exists():
         return
-    dll.parent.mkdir(parents=True, exist_ok=True)
-    if '--arm' in argv or '--x86' in argv:
-        # TODO: build the library for arm64 and x86; until then an empty file
-        # fails to load and translation reports itself unavailable.
-        dll.write_bytes(b'')
-        return
-    subprocess.run([sys.executable, str(script),
-                    str(ROOT / 'translate_kit_build'), str(dll)], check=True)
+    built = SOURCE_TREE / 'out' / 'alerse_translate_kit.dll'
+    if not built.exists():
+        built.parent.mkdir(parents=True, exist_ok=True)
+        if '--arm' in argv or '--x86' in argv:
+            # TODO: build the library for arm64 and x86; until then an empty file
+            # fails to load and translation reports itself unavailable.
+            built.write_bytes(b'')
+        else:
+            subprocess.run([sys.executable, str(script),
+                            str(ROOT / 'translate_kit_build'), str(built)], check=True)
+    # upstream writes args.gn only while out\Default is missing (--ci), so the
+    # library goes in once a stage has made the build directory
+    out = SOURCE_TREE / 'out' / 'Default'
+    if (out / 'args.gn').exists():
+        shutil.copy2(built, out / 'alerse_translate_kit.dll')
 
 
 def main():
