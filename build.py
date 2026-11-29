@@ -216,6 +216,24 @@ def pgo_check(source_tree, target, strict=True):
           f'({profile.stat().st_size // 2**20} MB)', flush=True)
 
 
+def build_translate_kit(argv):
+    """Puts Alerse's translation library (alerse/translate_kit) into out\\Default,
+    where the installer and the zip take it from (chrome.release, FILES.cfg). It is
+    built outside GN, once: later CI stages resume a tree that has it."""
+    script = CORE / 'translate_kit' / 'build_windows.py'
+    dll = SOURCE_TREE / 'out' / 'Default' / 'alerse_translate_kit.dll'
+    if dll.exists() or not script.exists():
+        return
+    dll.parent.mkdir(parents=True, exist_ok=True)
+    if '--arm' in argv or '--x86' in argv:
+        # TODO: build the library for arm64 and x86; until then an empty file
+        # fails to load and translation reports itself unavailable.
+        dll.write_bytes(b'')
+        return
+    subprocess.run([sys.executable, str(script),
+                    str(ROOT / 'translate_kit_build'), str(dll)], check=True)
+
+
 def main():
     argv = sys.argv[1:]
     if '--pgo-check' in argv:
@@ -262,6 +280,8 @@ def main():
         # A tree configured by an earlier stage or run: check it before ninja.
         if pgo and (SOURCE_TREE / 'out' / 'Default' / 'args.gn').exists():
             pgo_check(SOURCE_TREE, pgo_target(argv), strict=bool(os.environ.get('GITHUB_ACTIONS')))
+
+        build_translate_kit(argv)
 
         cmd = [sys.executable, 'build.py', '--tarball', *argv]
         # V8's metagen (Chromium 157) runs gn, which it looks for in buildtools
