@@ -240,6 +240,25 @@ def build_translate_kit(argv):
         shutil.copy2(built, out / 'alerse_translate_kit.dll')
 
 
+def build_mcp_shim(argv):
+    """Puts the MCP shim (alerse/tools/alerse-mcp) into out\\Default, where the
+    installer and the zip take it from (chrome.release, FILES.cfg), as
+    build_translate_kit does with the translation library."""
+    source = CORE / 'tools' / 'alerse-mcp'
+    if not source.exists():
+        return
+    built = SOURCE_TREE / 'out' / 'alerse-mcp.exe'
+    if not built.exists():
+        built.parent.mkdir(parents=True, exist_ok=True)
+        arch = 'arm64' if '--arm' in argv else '386' if '--x86' in argv else 'amd64'
+        env = dict(os.environ, GOOS='windows', GOARCH=arch, CGO_ENABLED='0')
+        subprocess.run(['go', 'build', '-trimpath', '-ldflags=-s', '-o', str(built), '.'],
+                       cwd=source, env=env, check=True)
+    out = SOURCE_TREE / 'out' / 'Default'
+    if (out / 'args.gn').exists():
+        shutil.copy2(built, out / 'alerse-mcp.exe')
+
+
 def main():
     argv = sys.argv[1:]
     if '--pgo-check' in argv:
@@ -288,6 +307,7 @@ def main():
             pgo_check(SOURCE_TREE, pgo_target(argv), strict=bool(os.environ.get('GITHUB_ACTIONS')))
 
         build_translate_kit(argv)
+        build_mcp_shim(argv)
 
         cmd = [sys.executable, 'build.py', '--tarball', *argv]
         # V8's metagen (Chromium 157) runs gn, which it looks for in buildtools

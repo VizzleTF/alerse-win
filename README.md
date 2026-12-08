@@ -101,6 +101,24 @@ ungoogled-chromium's, ungoogled-chromium-windows' and Alerse's patches still app
 Chromium release source, so a broken series shows before a tag starts the release build.
 Run `bash check-patches.sh` to check it locally.
 
+## Use with Claude
+
+Alerse has a built-in MCP server, so Claude Code or Claude Desktop can list, open and read
+your tabs ([ADR-0004](https://github.com/VizzleTF/alerse/blob/main/docs/adr/0004-agent-mcp.md)).
+
+1. Turn on Agents in Alerse's settings (General) and restart Alerse. On start it copies
+   `alerse-mcp.exe` to `%LOCALAPPDATA%\Alerse\User Data`.
+2. Register it in Claude Code, in PowerShell:
+   ```powershell
+   claude mcp add -s user alerse -- "$env:LOCALAPPDATA\Alerse\User Data\alerse-mcp.exe"
+   ```
+   For Claude Desktop, put the same path as `command` in `claude_desktop_config.json`
+   (with `\\` for each backslash).
+3. The first tool call shows a dialog in Alerse asking to allow the client.
+
+`alerse-mcp.exe` starts an installed Alerse when it is not running; start the portable
+build by hand.
+
 ## Build from source
 
 ### Requirements
@@ -110,6 +128,7 @@ Run `bash check-patches.sh` to check it locally.
 - 7-Zip in `C:\Program Files\7-Zip`
 - Python 3.11+ with `pip install clang`. The first Python directory on `PATH` must contain
   a `python3.exe` (a copy of `python.exe`): the WindowsApps `python3` alias breaks the build.
+- Go 1.24+, for the MCP shim `alerse-mcp.exe`
 - Git, about 120 GB of free disk space
 
 ### Build
