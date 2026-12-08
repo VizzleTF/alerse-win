@@ -27,3 +27,28 @@ jobs:
 
       - name: Apply every patch
         run: bash check-patches.sh
+
+  # A `chore(release): X.Y.Z` commit on main gets its tag vX.Y.Z once the
+  # series applies, and the tag's release run is started here: a tag pushed
+  # with GITHUB_TOKEN starts no workflow by itself.
+  tag:
+    needs: check
+    if: "github.event_name == 'push' && startsWith(github.event.head_commit.message, 'chore(release): ')"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { submodules: true }
+      - name: tag the release and start its build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(tr -d '[:space:]' < alerse/VERSION)"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+            echo "$tag already exists"; exit 0
+          fi
+          git tag "$tag" "$GITHUB_SHA"
+          git push origin "refs/tags/$tag"
+          gh workflow run release.yml --ref "$tag"
