@@ -62,10 +62,10 @@ PGO_STEP = ("        subprocess.run([sys.executable, {script!r}, '--pgo-check']"
 
 # CI: ninja stops at the deadline the stage sets in ALERSE_CI_DEADLINE (Unix
 # time), so a stage builds as long as its 6 hours allow, whatever came before
-# ninja; upstream's fixed 3.5 hours remain without it.
-NINJA_TIMEOUT = 'timeout=3.5*60*60)'
+# ninja; upstream's fixed 4.5 hours remain without it.
+NINJA_TIMEOUT = 'timeout=4.5*60*60)'
 NINJA_DEADLINE = ("timeout=(max(600.0, float(os.environ['ALERSE_CI_DEADLINE']) - time.time())"
-                  " if os.environ.get('ALERSE_CI_DEADLINE') else 3.5*60*60))")
+                  " if os.environ.get('ALERSE_CI_DEADLINE') else 4.5*60*60))")
 # No package ships chromedriver; building it costs a ThinLTO link per release.
 CHROMEDRIVER = "    ninja_commandline.append('chromedriver')\n"
 
