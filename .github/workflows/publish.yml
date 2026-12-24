@@ -1,7 +1,11 @@
 # Publishes one architecture's packages to the GitHub Release of the tag as soon
 # as that architecture is built: creates the release if it is not there yet,
 # uploads the packages (replacing ones of the same name, for a re-run) and
-# rewrites SHA256SUMS from every asset the release has.
+# rewrites SHA256SUMS from every asset the release has. Then, once the repository
+# variable UPDATE_SIGNING is true, signs the architecture's update manifest
+# (update-windows-<arch>.json), which lets installed builds update themselves
+# (alerse docs/adr/0004-auto-update.md). Signing runs in the release-signing
+# environment, which holds the key and asks the owner to approve each run.
 name: publish
 on:
   workflow_call:
@@ -70,6 +74,50 @@ jobs:
 
       - name: Upload the packages
         run: gh release upload "$TAG" packages/alerse_* --clobber
+
+      - name: Rewrite SHA256SUMS
+        run: bash .github/scripts/release-checksums.sh "$TAG" packages
+
+  sign:
+    needs: publish
+    if: vars.UPDATE_SIGNING == 'true'
+    runs-on: ubuntu-latest
+    environment: release-signing
+    # Both architectures rewrite SHA256SUMS, which counts the manifests too.
+    concurrency:
+      group: publish-${{ github.ref }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+      INSTALLER: alerse_${{ github.ref_name }}_installer_${{ inputs.arch }}.exe
+      MANIFEST: update-windows-${{ inputs.arch }}.json
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The manifest tool comes from the core commit this tag pins.
+      - name: Check out the core's tools
+        run: |
+          core=$(git ls-tree HEAD alerse | awk '{print $3}')
+          git clone --filter=blob:none --no-checkout --quiet https://github.com/VizzleTF/alerse core
+          git -C core checkout --quiet "$core" -- tools/update_manifest.sh
+
+      - name: Download the installer
+        run: gh release download "$TAG" --pattern "$INSTALLER" --dir packages
+
+      - name: Sign the update manifest
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          ROLLOUT: ${{ vars.UPDATE_ROLLOUT || '100' }}
+        run: |
+          core/tools/update_manifest.sh sign "packages/$INSTALLER" \
+            "https://github.com/$GH_REPO/releases/download/$TAG/$INSTALLER" \
+            "${TAG#v}" "$ROLLOUT" "packages/$MANIFEST"
+          cat "packages/$MANIFEST"
+
+      - name: Upload the manifest
+        run: gh release upload "$TAG" "packages/$MANIFEST" "packages/$MANIFEST.sig" --clobber
 
       - name: Rewrite SHA256SUMS
         run: bash .github/scripts/release-checksums.sh "$TAG" packages
